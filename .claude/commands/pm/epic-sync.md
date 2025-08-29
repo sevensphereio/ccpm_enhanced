@@ -231,7 +231,108 @@ cat /tmp/batch-*/mapping.txt >> /tmp/task-mapping.txt
 # 3. Rename files with proper frontmatter updates
 ```
 
-### 3. Rename Task Files and Update References
+### 3. Create Acceptance Criteria Sub-Issues (for hybrid/issues mode)
+
+After creating task issues, check if tasks have structured acceptance criteria to create as sub-issues:
+
+```bash
+# For each task that was just created
+while IFS=: read -r task_file task_number; do
+  # Check if task has criteria_mode set to hybrid or issues
+  criteria_mode=$(grep '^criteria_mode:' "$task_file" | sed 's/^criteria_mode: *//')
+  
+  if [[ "$criteria_mode" == "hybrid" ]] || [[ "$criteria_mode" == "issues" ]]; then
+    echo "Creating acceptance criteria sub-issues for Task #$task_number..."
+    
+    # Extract task name for context
+    task_name=$(grep '^name:' "$task_file" | sed 's/^name: *//')
+    
+    # Check if criteria YAML file exists
+    task_base=$(basename "$task_file" .md)
+    criteria_file=".claude/epics/$ARGUMENTS/criteria/${task_base}-criteria.yaml"
+    
+    # Initialize mapping file for criteria
+    > /tmp/criteria-mapping-${task_number}.txt
+    
+    # Create temporary file for updated task body with placeholder
+    gh issue view $task_number --json body -q .body > /tmp/task-body-original.md
+    cp /tmp/task-body-original.md /tmp/task-body-updated.md
+    
+    # Mark that we're creating sub-issues
+    sed -i 's/## Acceptance Criteria/## Acceptance Criteria\n[Creating criterion sub-issues...]/' /tmp/task-body-updated.md
+    gh issue edit $task_number --body-file /tmp/task-body-updated.md
+    
+    # Extract acceptance criteria from task frontmatter
+    # Parse the YAML frontmatter to get criteria
+    awk '/^acceptance_criteria:/, /^[a-z_]+:/' "$task_file" | grep -E "^\s+-\s+id:|^\s+text:" | while read -r line; do
+      if [[ "$line" =~ id:.*\"(.*)\" ]]; then
+        criterion_id="${BASH_REMATCH[1]}"
+      elif [[ "$line" =~ text:.*\"(.*)\" ]]; then
+        criterion_text="${BASH_REMATCH[1]}"
+        
+        # Create criterion sub-issue
+        if [ "$use_subissues" = true ]; then
+          criterion_number=$(gh sub-issue create \
+            --parent "$task_number" \
+            --title "AC: $criterion_text" \
+            --body "## Parent Task\nThis acceptance criterion is part of Task #$task_number: $task_name\n\n## Criterion\n$criterion_text\n\n## Definition of Done\n- [ ] Implementation complete\n- [ ] Tests passing\n- [ ] Code reviewed\n- [ ] Documentation updated" \
+            --label "acceptance-criterion,task:$task_number,epic:$ARGUMENTS" \
+            --json number -q .number)
+        else
+          # Fallback without sub-issue extension
+          criterion_number=$(gh issue create \
+            --title "AC: [$task_name] $criterion_text" \
+            --body "## Parent Task\nThis acceptance criterion is part of Task #$task_number: $task_name\n\n## Criterion\n$criterion_text\n\n## Definition of Done\n- [ ] Implementation complete\n- [ ] Tests passing\n- [ ] Code reviewed\n- [ ] Documentation updated\n\n---\n📎 Parent: #$task_number" \
+            --label "acceptance-criterion,task:$task_number,epic:$ARGUMENTS" \
+            --json number -q .number)
+        fi
+        
+        # Record mapping
+        echo "$criterion_id:$criterion_number:$criterion_text" >> /tmp/criteria-mapping-${task_number}.txt
+      fi
+    done
+    
+    # Now update the task body with linked checkboxes
+    gh issue view $task_number --json body -q .body > /tmp/task-body-current.md
+    
+    # Replace placeholder with actual linked checkboxes
+    > /tmp/criteria-section.md
+    echo "## Acceptance Criteria" >> /tmp/criteria-section.md
+    
+    while IFS=: read -r crit_id crit_num crit_text; do
+      repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+      echo "- [ ] $crit_text [→ #$crit_num](https://github.com/$repo/issues/$crit_num)" >> /tmp/criteria-section.md
+    done < /tmp/criteria-mapping-${task_number}.txt
+    
+    # Replace the acceptance criteria section
+    awk '
+      /^## Acceptance Criteria/ { 
+        in_criteria=1
+        while ((getline line < "/tmp/criteria-section.md") > 0) print line
+        close("/tmp/criteria-section.md")
+        next
+      }
+      /^## / && in_criteria { in_criteria=0 }
+      !in_criteria || !/^## Acceptance Criteria/ { 
+        if (!in_criteria && !/\[Creating criterion sub-issues...\]/ && !/^- \[ \]/) print 
+      }
+    ' /tmp/task-body-current.md > /tmp/task-body-final.md
+    
+    # Update the task issue with linked criteria
+    gh issue edit $task_number --body-file /tmp/task-body-final.md
+    
+    # Update the local task file with criterion issue numbers
+    while IFS=: read -r crit_id crit_num crit_text; do
+      # Update the github_issue field in the frontmatter
+      sed -i "/id: \"$crit_id\"/,/github_issue:/ s/github_issue: null/github_issue: $crit_num/" "$task_file"
+    done < /tmp/criteria-mapping-${task_number}.txt
+    
+    echo "  ✅ Created $(wc -l < /tmp/criteria-mapping-${task_number}.txt) criterion sub-issues for Task #$task_number"
+  fi
+done < /tmp/task-mapping.txt
+```
+
+### 4. Rename Task Files and Update References
 
 First, build a mapping of old numbers to new issue IDs:
 ```bash
@@ -280,7 +381,7 @@ while IFS=: read -r task_file task_number; do
 done < /tmp/task-mapping.txt
 ```
 
-### 4. Update Epic with Task List (Fallback Only)
+### 5. Update Epic with Task List (Fallback Only)
 
 If NOT using gh-sub-issue, add task list to epic:
 
@@ -305,11 +406,11 @@ fi
 
 With gh-sub-issue, this is automatic!
 
-### 5. Update Epic File
+### 6. Update Epic File
 
 Update the epic file with GitHub URL, timestamp, and real task IDs:
 
-#### 5a. Update Frontmatter
+#### 6a. Update Frontmatter
 ```bash
 # Get repo info
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
@@ -322,7 +423,7 @@ sed -i.bak "/^updated:/c\updated: $current_date" .claude/epics/$ARGUMENTS/epic.m
 rm .claude/epics/$ARGUMENTS/epic.md.bak
 ```
 
-#### 5b. Update Tasks Created Section
+#### 6b. Update Tasks Created Section
 ```bash
 # Create a temporary file with the updated Tasks Created section
 cat > /tmp/tasks-section.md << 'EOF'
@@ -378,7 +479,7 @@ rm .claude/epics/$ARGUMENTS/epic.md.backup
 rm /tmp/tasks-section.md
 ```
 
-### 6. Create Mapping File
+### 7. Create Mapping File
 
 Create `.claude/epics/$ARGUMENTS/github-mapping.md`:
 ```bash
@@ -406,7 +507,7 @@ echo "" >> .claude/epics/$ARGUMENTS/github-mapping.md
 echo "Synced: $(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> .claude/epics/$ARGUMENTS/github-mapping.md
 ```
 
-### 7. Create Worktree
+### 8. Create Worktree
 
 Follow `/rules/worktree-operations.md` to create development worktree:
 
@@ -421,20 +522,23 @@ git worktree add ../epic-$ARGUMENTS -b epic/$ARGUMENTS
 echo "✅ Created worktree: ../epic-$ARGUMENTS"
 ```
 
-### 8. Output
+### 9. Output
 
 ```
 ✅ Synced to GitHub
   - Epic: #{epic_number} - {epic_title}
   - Tasks: {count} sub-issues created
-  - Labels applied: epic, task, epic:{name}
+  - Acceptance Criteria: {criteria_count} criterion sub-issues created (if hybrid/issues mode)
+  - Labels applied: epic, task, acceptance-criterion, epic:{name}
   - Files renamed: 001.md → {issue_id}.md
   - References updated: depends_on/conflicts_with now use issue IDs
+  - Criteria linked: Checkboxes in tasks link to criterion sub-issues
   - Worktree: ../epic-$ARGUMENTS
 
 Next steps:
   - Start parallel execution: /pm:epic-start $ARGUMENTS
   - Or work on single issue: /pm:issue-start {issue_number}
+  - Sync criteria status: /pm:criteria-sync {task_number}
   - View epic: https://github.com/{owner}/{repo}/issues/{epic_number}
 ```
 
