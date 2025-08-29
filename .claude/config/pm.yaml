@@ -1,0 +1,212 @@
+# Claude Code PM Configuration
+# This file contains default settings for the project management system
+
+# Acceptance Criteria Configuration
+acceptance_criteria:
+  # Default mode for handling acceptance criteria
+  # Options: checkbox, issues, hybrid
+  # - checkbox: Traditional checkbox-only criteria in task descriptions
+  # - issues: Create sub-issues for all criteria (no checkboxes)
+  # - hybrid: Checkboxes in tasks with linked sub-issues (recommended)
+  mode: hybrid
+  
+  # Whether to create detailed descriptions for criteria
+  create_descriptions: true
+  
+  # Whether to require test approach for each criterion
+  require_test_approach: true
+  
+  # Automatically number criteria (ac-001, ac-002, etc.)
+  auto_number: true
+  
+  # Labels to apply to criterion sub-issues
+  labels:
+    - acceptance-criterion
+    - "task:{task_id}"
+    - "epic:{epic_name}"
+  
+  # Sync settings
+  sync:
+    # Default sync direction for criteria-sync command
+    # Options: checkbox-to-issue, issue-to-checkbox, bidirectional
+    default_direction: bidirectional
+    
+    # Automatically sync on issue close
+    auto_sync_on_close: true
+    
+    # Sync criteria when running issue-sync
+    sync_with_issue_update: true
+  
+  # Display settings
+  display:
+    # Show progress bars in status displays
+    show_progress_bars: true
+    
+    # Show assignees for criteria
+    show_assignees: true
+    
+    # Show completion timestamps
+    show_timestamps: true
+
+# Epic Configuration
+epic:
+  # Default status for new epics
+  default_status: open
+  
+  # Automatically create worktree after sync
+  auto_create_worktree: true
+  
+  # Worktree naming pattern
+  worktree_pattern: "../epic-{epic_name}"
+
+# Task Configuration
+task:
+  # Default effort sizes
+  effort_sizes:
+    - XS  # < 2 hours
+    - S   # 2-4 hours
+    - M   # 4-8 hours (1 day)
+    - L   # 8-16 hours (2 days)
+    - XL  # 16-24 hours (3 days)
+  
+  # Maximum recommended task size in hours
+  max_task_hours: 24
+  
+  # Default parallel execution setting
+  default_parallel: true
+  
+  # Automatically detect conflicts between tasks
+  auto_detect_conflicts: true
+
+# GitHub Integration
+github:
+  # Use gh-sub-issue extension when available
+  use_sub_issue_extension: true
+  
+  # Fallback behavior when extension not available
+  fallback_link_style: "task_list"  # Options: task_list, reference_only
+  
+  # Labels configuration
+  labels:
+    # Epic labels
+    epic_prefix: "epic"
+    epic_pattern: "epic:{name}"
+    
+    # Task labels  
+    task_prefix: "task"
+    task_pattern: "epic:{epic_name}"
+    
+    # Criterion labels
+    criterion_prefix: "acceptance-criterion"
+    criterion_pattern: "task:{task_id}"
+  
+  # Issue title formats
+  titles:
+    epic_format: "Epic: {name}"
+    task_format: "{name}"
+    criterion_format: "AC: {text}"
+
+# Parallel Execution
+parallel:
+  # Maximum number of parallel agents for task creation
+  max_agents: 5
+  
+  # Batch size for parallel processing
+  batch_size: 4
+  
+  # Use parallel creation for epics with this many tasks or more
+  parallel_threshold: 5
+
+# Progress Tracking
+progress:
+  # How to calculate progress
+  # Options: by_tasks, by_criteria, weighted
+  calculation_method: by_criteria
+  
+  # Show detailed breakdowns
+  show_breakdowns: true
+  
+  # Update frequency for progress tracking
+  update_frequency: "on_sync"  # Options: realtime, on_sync, manual
+
+# Workflow Settings
+workflow:
+  # Require PRD before epic creation
+  require_prd: true
+  
+  # Require decomposition before sync
+  require_decomposition: true
+  
+  # Validate all criteria before allowing task close
+  validate_criteria_on_close: true
+  
+  # Automatically close parent when all children closed
+  auto_close_parent: false
+
+# Display Settings
+display:
+  # Use unicode characters for UI
+  use_unicode: true
+  
+  # Color output (if terminal supports)
+  use_colors: true
+  
+  # Truncate long text in tables
+  truncate_length: 50
+  
+  # Date format
+  date_format: "%Y-%m-%d %H:%M"
+
+# File Organization
+files:
+  # Directory structure
+  directories:
+    prds: ".claude/prds"
+    epics: ".claude/epics"
+    context: ".claude/context"
+    agents: ".claude/agents"
+    commands: ".claude/commands"
+    rules: ".claude/rules"
+    scripts: ".claude/scripts"
+    config: ".claude/config"
+  
+  # File naming patterns
+  naming:
+    prd_pattern: "{name}.md"
+    epic_pattern: "epic.md"
+    task_pattern: "{number}.md"  # Before sync: 001.md, After: {issue_id}.md
+    criteria_pattern: "{task_id}-criteria.yaml"
+    update_pattern: "update-{timestamp}.md"
+
+# Validation Rules
+validation:
+  # Minimum acceptance criteria per task
+  min_criteria: 1
+  
+  # Maximum acceptance criteria per task (to encourage task breakdown)
+  max_criteria: 8
+  
+  # Require explicit dependencies for sequential tasks
+  require_dependencies: true
+  
+  # Check for circular dependencies
+  check_circular_deps: true
+
+# Performance Settings
+performance:
+  # Cache GitHub API responses
+  cache_api_responses: true
+  
+  # Cache duration in seconds
+  cache_duration: 300
+  
+  # Batch API calls when possible
+  batch_api_calls: true
+  
+  # Rate limiting
+  rate_limit:
+    # Delay between API calls in milliseconds
+    delay_ms: 100
+    
+    # Maximum retries on rate limit
+    max_retries: 3
